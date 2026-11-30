@@ -1,0 +1,11 @@
+# raw data is from Kaggle, download it yourself (see README)
+data/raw/
+# rebuilt by src/make_features.py and the notebooks
+data/processed/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+.pytest_cache/
+*.pyc
+pytest-of-*/
+torchinductor_*/
