@@ -126,9 +126,9 @@
   4
  ],
  "mlp_seed_pr_auc": [
-  0.0631,
-  0.0584,
-  0.0723
+  0.064,
+  0.0586,
+  0.0725
  ],
  "test_n": 18603,
  "test_late": 672,
@@ -155,17 +155,17 @@
    "lift_vs_base": 1.352
   },
   "MLP (3 seeds averaged)": {
-   "pr_auc": 0.0661,
-   "roc_auc": 0.646,
-   "brier": 0.0469,
-   "lift_vs_base": 1.8302
+   "pr_auc": 0.0667,
+   "roc_auc": 0.6472,
+   "brier": 0.0467,
+   "lift_vs_base": 1.846
   }
  },
  "boot": {
   "LightGBM - MLP": [
-   -0.027,
-   -0.0172,
-   -0.0098
+   -0.0274,
+   -0.0177,
+   -0.0102
   ],
   "LightGBM - logistic": [
    -0.0667,
@@ -173,9 +173,9 @@
    -0.0418
   ],
   "MLP - logistic": [
-   -0.0462,
-   -0.0362,
-   -0.0276
+   -0.0458,
+   -0.0357,
+   -0.0271
   ]
  },
  "by_month": [
@@ -187,8 +187,8 @@
    "roc_lgb": 0.7558,
    "pr_lr": 0.0481,
    "roc_lr": 0.7584,
-   "pr_mlp": 0.0526,
-   "roc_mlp": 0.7613
+   "pr_mlp": 0.0528,
+   "roc_mlp": 0.763
   },
   {
    "month": "2018-07",
@@ -198,8 +198,8 @@
    "roc_lgb": 0.5969,
    "pr_lr": 0.0897,
    "roc_lr": 0.6688,
-   "pr_mlp": 0.0865,
-   "roc_mlp": 0.6243
+   "pr_mlp": 0.0898,
+   "roc_mlp": 0.6254
   },
   {
    "month": "2018-08",
@@ -209,14 +209,14 @@
    "roc_lgb": 0.3822,
    "pr_lr": 0.1271,
    "roc_lr": 0.6829,
-   "pr_mlp": 0.0699,
-   "roc_mlp": 0.5141
+   "pr_mlp": 0.07,
+   "roc_mlp": 0.5149
   }
  ],
  "mean_pred": {
   "LightGBM": 0.0701,
   "logistic regression": 0.136,
-  "MLP": 0.1044
+  "MLP": 0.1037
  },
  "threshold_table": [
   {

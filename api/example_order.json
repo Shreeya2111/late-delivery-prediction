@@ -1,0 +1,15 @@
+{
+  "order_id": "example-1",
+  "purchase_timestamp": "2018-06-12 14:30:00",
+  "estimated_delivery_date": "2018-07-02",
+  "customer_zip_code_prefix": "20021",
+  "customer_state": "RJ",
+  "items": [
+    {
+      "product_id": "aca2eb7d00ea1a7b8ebd4e68314663af",
+      "seller_id": "955fee9216a65b617aa5c0531780ce60",
+      "price": 69.9,
+      "freight_value": 13.08
+    }
+  ]
+}

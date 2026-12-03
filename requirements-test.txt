@@ -1,0 +1,7 @@
+# enough to run the tests (used by CI)
+-r requirements-api.txt
+duckdb==2.0.1
+lightgbm==4.7.0
+matplotlib==3.11.2
+pytest==9.2.0
+httpx==0.29.0

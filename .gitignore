@@ -9,3 +9,5 @@ __pycache__/
 *.pyc
 pytest-of-*/
 torchinductor_*/
+# written by the API at run time
+logs/

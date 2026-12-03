@@ -29,7 +29,8 @@ def load_reference(raw_dir=RAW_DIR):
     return ref
 
 
-def order_features(order, ref):
+def basic_features(order, ref):
+    # everything that comes from the order itself plus fixed lookups (sellers, products, zips)
     # order = raw fields known when the customer places the order
     ts = pd.Timestamp(order["purchase_timestamp"])
     est = pd.Timestamp(order["estimated_delivery_date"])
@@ -63,9 +64,33 @@ def order_features(order, ref):
     else:
         distance = np.nan
 
+    row = {
+        "promised_days": (est.normalize() - ts.normalize()).days,
+        "purchase_weekday": ts.isoweekday(),
+        "purchase_hour": ts.hour,
+        "purchase_month": ts.month,
+        "is_weekend": int(ts.isoweekday() >= 6),
+        "is_black_friday_week": int(pd.Timestamp("2017-11-20") <= ts.normalize() <= pd.Timestamp("2017-11-26")),
+        "is_xmas_rush": int(pd.Timestamp("2017-12-10") <= ts.normalize() <= pd.Timestamp("2017-12-24")),
+        "distance_km": distance,
+        "same_state": int(sel["state"] == cust_state),
+        "n_items": len(items),
+        "n_sellers": items["seller_id"].nunique(),
+        "total_price": total_price,
+        "total_freight": total_freight,
+        "freight_ratio": total_freight / total_price if total_price > 0 else np.nan,
+        # if one product has no dimensions the total is unknown
+        "total_weight_g": np.nan if np.isnan(weight).any() else weight.sum(),
+        "total_volume_cm3": np.nan if np.isnan(volume).any() else volume.sum(),
+        "seller_state": sel["state"],
+        "customer_state": cust_state,
+        "main_category": category,
+    }
+    return row, seller, f"{sel['state']}>{cust_state}", ts
+
+
+def history_features(seller, route, ts, ref):
     # history, only orders before this purchase time (outcome known = delivered before)
-    day = ts.normalize()
-    route = f"{sel['state']}>{cust_state}"
     placed = ref["placed"]
     mine_placed = placed[(placed.seller_id == seller) & (placed.purchase_ts < ts)]
     out = ref["outcomes"]
@@ -77,24 +102,7 @@ def order_features(order, ref):
     r_recent = recent[recent.route == route]
     r_prior = (r_all.is_late.sum() + K * g) / (len(r_all) + K)
 
-    row = {
-        "promised_days": (est.normalize() - day).days,
-        "purchase_weekday": ts.isoweekday(),
-        "purchase_hour": ts.hour,
-        "purchase_month": ts.month,
-        "is_weekend": int(ts.isoweekday() >= 6),
-        "is_black_friday_week": int(pd.Timestamp("2017-11-20") <= day <= pd.Timestamp("2017-11-26")),
-        "is_xmas_rush": int(pd.Timestamp("2017-12-10") <= day <= pd.Timestamp("2017-12-24")),
-        "distance_km": distance,
-        "same_state": int(sel["state"] == cust_state),
-        "n_items": len(items),
-        "n_sellers": items["seller_id"].nunique(),
-        "total_price": total_price,
-        "total_freight": total_freight,
-        "freight_ratio": total_freight / total_price if total_price > 0 else np.nan,
-        # if one product has no dimensions the total is unknown
-        "total_weight_g": np.nan if np.isnan(weight).any() else weight.sum(),
-        "total_volume_cm3": np.nan if np.isnan(volume).any() else volume.sum(),
+    return {
         "seller_prior_orders": len(mine_placed),
         "seller_prior_late_rate": (mine.is_late.sum() + K * g) / (len(mine) + K),
         "seller_orders_30d": int((mine_placed.purchase_ts >= ts - pd.Timedelta(days=30)).sum()),
@@ -103,10 +111,12 @@ def order_features(order, ref):
         "route_recent_orders_30d": len(r_recent),
         "route_recent_late_rate_30d": (r_recent.is_late.sum() + K * r_prior) / (len(r_recent) + K),
         "global_recent_late_rate_30d": (recent.is_late.sum() + K * g) / (len(recent) + K),
-        "seller_state": sel["state"],
-        "customer_state": cust_state,
-        "main_category": category,
     }
+
+
+def order_features(order, ref):
+    row, seller, route, ts = basic_features(order, ref)
+    row.update(history_features(seller, route, ts, ref))
     return pd.DataFrame([row])
 
 
@@ -119,7 +129,10 @@ def load_model():
 def score_order(order, ref=None, model_and_info=None):
     ref = ref or load_reference()
     model, info = model_and_info or load_model()
-    feats = order_features(order, ref)
+    return score_features(order_features(order, ref), model, info)
+
+
+def score_features(feats, model, info):
     X = lr_inputs(make_X(feats, info["levels"]))
     p = float(model.predict_proba(X)[:, 1][0])
     return {"late_probability": round(p, 4), "flag_high_risk": p >= info["threshold"], "threshold": info["threshold"]}

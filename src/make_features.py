@@ -1,6 +1,5 @@
 from pathlib import Path
 
-import duckdb
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +43,8 @@ TARGET = "is_late"
 
 
 def connect(raw_dir):
+    import duckdb  # imported here so that the API image does not need duckdb
+
     raw_dir = Path(raw_dir)
     con = duckdb.connect()
     for name, (fname, text_cols) in RAW_TABLES.items():

@@ -1,5 +1,7 @@
 # Predicting late deliveries (Olist)
 
+[![tests](../../actions/workflows/tests.yml/badge.svg)](../../actions/workflows/tests.yml)
+
 For this project I wanted to see how well I can predict, at the moment a customer places an order, whether it will arrive after the date that was promised to them. My second question was how much a late delivery hurts the review score.
 
 What I found, in short:
@@ -9,6 +11,8 @@ What I found, in short:
 
 ## Data
 I used the [Olist Brazilian E-Commerce dataset](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce) from Kaggle (about 100k orders from 2016 to 2018). Download it and put the 9 csv files in `data/raw/`. They are not in the repo.
+
+Data: Olist Brazilian E-Commerce Public Dataset (Kaggle), licensed CC BY-NC-SA 4.0. The files in `models/snapshot/` are aggregates and lookup tables derived from it and are shared under the same licence, for non-commercial use.
 
 ## What I did
 First I checked the data (`notebooks/1_cleaning_and_checks.ipynb`): duplicate zip prefixes, missing dates, orders with several sellers, untranslated categories, several reviews per order, very long delivery times. I kept only delivered orders with valid dates, which leaves 96,470 orders.
@@ -114,6 +118,55 @@ What I take from it:
 - SHAP: the top features are still mostly time proxies (route order counts and month, 41.5% together). The first real business driver is the new promise slack: orders promised at most 4 days longer than the route usually needs were 12.6% late, orders with more than 18 days of slack 0.6%.
 - The recommendations, the review impact and the drift findings from above still hold. I keep v1 as the model to use and v2 as an attempt that did not work out.
 
+## Serving and monitoring
+After the analysis I wrapped the v1 model in a small service, added tests that run on GitHub, and wrote a simple monitor. The model and the results above did not change.
+
+The API (`api/app.py`, FastAPI) has two endpoints. `GET /health` returns the status, the model version and the snapshot date. `POST /predict` takes the same raw fields as `src/predict.py` (plus an optional `order_id`) and returns the late probability, the high-risk flag and the model version. Bad input gets a 422 with the field and the problem. The model is loaded once at startup.
+
+```
+pip install -r requirements-api.txt
+uvicorn app:app --app-dir api                 # http://127.0.0.1:8000
+
+curl http://127.0.0.1:8000/health
+curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" -d @api/example_order.json
+```
+With Docker:
+```
+docker build -t late-delivery-api .
+docker run --rm -p 8000:8000 late-delivery-api
+# then the same two curl commands
+```
+If port 8000 is busy, run it with `-p 8001:8000` and use `localhost:8001` instead. `/docs` (for example `http://localhost:8000/docs`) is a page where `/predict` can be tried in the browser.
+I built and ran the Docker image, and it gives the same score for the example order (0.2227) as the API without Docker.
+
+Each prediction is written as one line to `logs/predictions.jsonl` (time, a summary of the inputs, score, model version), so it can be joined with the real delivery date later. Inside Docker that file disappears with the container unless it is copied out (`docker cp`).
+
+The history snapshot. `src/predict.py` reads all the raw files to count past orders, which a service cannot do for every request, and the raw data is not in git or in the image. So `src/snapshot.py` saves the seller and route counts as of the end of the training period (2018-05-18), plus the product, seller and zip lookups, to `models/snapshot/` (about 1.9 MB). This is how I would serve it for real: features precomputed in a store and refreshed regularly. These files are derived from the Kaggle dataset, so its licence applies to them too. Orders dated before the snapshot are rejected, because the snapshot would contain their future.
+
+`python src/compare_snapshot.py` checks it against `predict.py`. On 5 test orders only the 8 history features differ, and when the purchase time is set to the snapshot time nothing differs. But a snapshot that is never refreshed changes the predictions a lot. On the whole test set, with the same model:
+
+| history used | PR-AUC | ROC-AUC | average score | share above threshold |
+|---|---|---|---|---|
+| as of each purchase (the results above) | 0.102 | 0.737 | 0.136 | 44% |
+| snapshot of 2018-05-18 | 0.091 | 0.706 | 0.066 | 16% |
+
+So the test results above do not describe the API with an old snapshot. The snapshot would need frequent refreshing, or the threshold would have to be chosen again on snapshot features.
+
+CI (`.github/workflows/tests.yml`) runs on every push and pull request: it installs `requirements-test.txt` and runs pytest, and a second job builds the Docker image, starts it and calls both endpoints. The Kaggle files are not on GitHub, so the 9 tests that need them are skipped there. The other 32 use hand made data, a synthetic copy of the raw files (`tests/make_fixture.py`) or the committed model and snapshot. With the data in `data/raw/` all 41 run.
+
+Monitoring (`monitoring/monitor.py`, `notebooks/7_monitoring.ipynb`, report in `reports/monitoring_report.md`) replays months one at a time. It is a replay of old data, not a live system. Per month it computes the late rate against training, the average score against the late rate, PSI of the scores and of some features, and PR-AUC / ROC-AUC once the orders are delivered. The thresholds are written at the top of the script. To see whether it would have caught the spring 2018 spike, I trained the same recipe only on orders before 2018 (v1 itself saw those months in training).
+
+![monitor](reports/figures/monitor_late_rate.png)
+
+- The late rate alert fired in February and March 2018 and in no other month from January to May. So the spike is caught, but only after delivery: 95% of February's orders had arrived 39 days after purchase.
+- The earlier signals were not specific. Score PSI and calibration were on alert from January (when the late rate was still at the training level) to April, and the PSI of promise, distance, freight ratio and price never reached alert.
+- For the v1 model after training, `promised_days` PSI was on alert from the first month, which is the shorter promise window found earlier. Calibration was on alert in every month, and the late rate in June and July.
+- PSI on the history features was on alert in every month of both runs. Past counts only grow and the 30 day late rate takes few values within a month, so these alarms say nothing in this form.
+
+When an alert fires I would investigate, check the data pipeline, retrain on a recent window, recalibrate, and compare the new model with the old one before releasing it. Details are in the report. None of this is automatic.
+
+Limits of this part: the monitor is a replay on a few months, it raises many alarms and I did not tune the thresholds afterwards; the snapshot is static; there is no authentication, rate limiting or HTTPS; one process on one machine; the log is a local file.
+
 ## Limitations
 - The final model is only moderately useful (lift 2.8 on the test months) and its probabilities are not calibrated for those months.
 - I chose the final model after seeing the test set (see above), and I designed v2 after seeing the test results of v1.
@@ -132,20 +185,25 @@ What I take from it:
 ```
 pip install -r requirements.txt      # tested with Python 3.13
 # put the Kaggle csv files into data/raw/
-./run_all.sh                          # features, tests, all notebooks (about 25 minutes)
+./run_all.sh                          # features, snapshot, tests, all notebooks (about 25 minutes)
+python -m pytest tests                # 41 tests, 9 of them are skipped without data/raw/
 python src/predict.py                 # scores an example order, or: python src/predict.py my_order.json
 ```
 `src/predict.py` takes the raw fields of one new order (purchase time, promised date, customer zip and state, items with product id, seller id, price, freight) and gives back the late probability and a high-risk flag. The history features come from the past orders in `data/raw/`. It uses the v1 model.
 
-All seeds are fixed (42) and the library versions are pinned in `requirements.txt`. I reran the whole pipeline from the raw files in a fresh copy of the repo and the v1 results files (audit_counts, eda_numbers, model_results, business_numbers) came out identical. In the v2 results only the ridge regression numbers in the validation tables moved, in the third decimal (mean lift 2.0171, 2.0178 and 2.0173 in three runs, so I show it as about 2.02), probably because of multi-threaded linear algebra. No decision and no test number changed.
+All seeds are fixed (42) and the library versions are pinned in `requirements.txt`. I reran the whole pipeline from the raw files in a fresh copy of the repo and the v1 results files (audit_counts, eda_numbers, model_results, business_numbers) came out identical. In the v2 results only the ridge regression numbers in the validation tables moved, in the third decimal (mean lift 2.0171, 2.0178 and 2.0173 in three runs, so I show it as about 2.02), probably because of multi-threaded linear algebra. No decision and no test number changed. After adding the service and monitoring I ran everything again the same way: the snapshot files, the monitoring numbers and the snapshot comparison came out identical, and the same ridge numbers moved in the fourth decimal.
 
 ## Layout
 ```
 data/raw/        kaggle csv files (not in git)
 sql/             duckdb feature queries (the order they run in is in src/make_features.py)
-notebooks/       1_cleaning_and_checks, 2_eda, 3_making_features, 4_models, 5_shap_and_business, 6_second_try
-src/             make_features.py, helpers.py, walk_forward.py (v2), predict.py
-tests/           pytest checks
+notebooks/       1_cleaning_and_checks, 2_eda, 3_making_features, 4_models, 5_shap_and_business, 6_second_try, 7_monitoring
+src/             make_features.py, helpers.py, walk_forward.py (v2), predict.py, snapshot.py, compare_snapshot.py
+api/             app.py (FastAPI) and an example request
+monitoring/      monitor.py
+tests/           pytest checks and the synthetic data script
+.github/         CI workflow
+Dockerfile       API image, uses requirements-api.txt
 reports/         figures/ and results/ (json files with the numbers used here)
-models/          saved logistic regression and LightGBM
+models/          saved logistic regression and LightGBM, snapshot/ for the API
 ```

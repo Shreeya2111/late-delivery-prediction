@@ -132,14 +132,14 @@
    },
    {
     "setup": "reg_ridge (F1)",
-    "mean_lift": 2.0175,
+    "mean_lift": 2.0173,
     "mean_pr_auc": 0.1831,
     "mean_roc_auc": 0.6665,
-    "lift 01": 1.2952,
+    "lift 01": 1.2945,
     "lift 02": 1.7635,
-    "lift 03": 1.5233,
-    "lift 04": 3.4679,
-    "lift 05": 2.0377
+    "lift 03": 1.5234,
+    "lift 04": 3.4676,
+    "lift 05": 2.0378
    }
   ],
   "chosen": "lr",
@@ -428,10 +428,10 @@
   },
   {
    "model": "MLP (3 seeds averaged)",
-   "pr_auc": 0.0661,
-   "roc_auc": 0.646,
-   "brier": 0.0469,
-   "lift": 1.8302
+   "pr_auc": 0.0667,
+   "roc_auc": 0.6472,
+   "brier": 0.0467,
+   "lift": 1.846
   },
   {
    "model": "v2 (lr, F1)",
