@@ -154,6 +154,8 @@ So the test results above do not describe the API with an old snapshot. The snap
 
 CI (`.github/workflows/tests.yml`) runs on every push and pull request: it installs `requirements-test.txt` and runs pytest, and a second job builds the Docker image, starts it and calls both endpoints. The Kaggle files are not on GitHub, so the 9 tests that need them are skipped there. The other 32 use hand made data, a synthetic copy of the raw files (`tests/make_fixture.py`) or the committed model and snapshot. With the data in `data/raw/` all 41 run.
 
+The workflow runs green on GitHub (both jobs: the tests and the Docker build with the two endpoint checks).
+
 Monitoring (`monitoring/monitor.py`, `notebooks/7_monitoring.ipynb`, report in `reports/monitoring_report.md`) replays months one at a time. It is a replay of old data, not a live system. Per month it computes the late rate against training, the average score against the late rate, PSI of the scores and of some features, and PR-AUC / ROC-AUC once the orders are delivered. The thresholds are written at the top of the script. To see whether it would have caught the spring 2018 spike, I trained the same recipe only on orders before 2018 (v1 itself saw those months in training).
 
 ![monitor](reports/figures/monitor_late_rate.png)
